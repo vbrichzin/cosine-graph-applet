@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cosine Graph Applet</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: #0f172a;
+    color: #e2e8f0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    padding: 2rem 1rem;
+  }
+
+  h1 {
+    font-size: 1.5rem;
+    font-weight: 600;
+    margin-bottom: 1.5rem;
+    color: #f8fafc;
+    letter-spacing: -0.02em;
+  }
+
+  .controls {
+    display: flex;
+    gap: 2rem;
+    flex-wrap: wrap;
+    justify-content: center;
+    margin-bottom: 1.5rem;
+    background: #1e293b;
+    padding: 1rem 1.5rem;
+    border-radius: 12px;
+    border: 1px solid #334155;
+  }
+
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    min-width: 160px;
+  }
+
+  .control-group label {
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #94a3b8;
+    font-weight: 500;
+  }
+
+  .value-display {
+    font-family: 'JetBrains Mono', 'Fira Code', monospace;
+    font-size: 1rem;
+    color: #38bdf8;
+  }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 6px;
+    background: #334155;
+    border-radius: 3px;
+    outline: none;
+    cursor: pointer;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 18px;
+    height: 18px;
+    background: #38bdf8;
+    border-radius: 50%;
+    cursor: pointer;
+    box-shadow: 0 0 6px rgba(56, 189, 248, 0.4);
+    transition: transform 0.1s;
+  }
+
+  input[type="range"]::-webkit-slider-thumb:hover {
+    transform: scale(1.15);
+  }
+
+  canvas {
+    background: #1e293b;
+    border-radius: 16px;
+    border: 1px solid #334155;
+    display: block;
+    max-width: 100%;
+  }
+
+  .equation {
+    font-family: 'JetBrains Mono', 'Fira Code', monospace;
+    font-size: 1.1rem;
+    color: #a78bfa;
+    margin-top: 1.5rem;
+    background: #1e293b;
+    padding: 0.6rem 1.2rem;
+    border-radius: 8px;
+    border: 1px solid #334155;
+  }
+
+  input[type="checkbox"] {
+    accent-color: #38bdf8;
+  }
+
+  .toggle-group {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+  }
+
+  button {
+    background: #334155;
+    color: #e2e8f0;
+    border: 1px solid #475569;
+    padding: 0.5rem 1.2rem;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    transition: background 0.15s, border-color 0.15s;
+  }
+
+  button:hover {
+    background: #475569;
+    border-color: #64748b;
+  }
+
+  button.primary {
+    background: #2563eb;
+    border-color: #3b82f6;
+  }
+
+  button.primary:hover {
+    background: #1d4ed8;
+  }
+</style>
+</head>
+<body>
+
+<h1>📈 Cosine Graph Applet</h1>
+
+<div class="controls">
+  <div class="control-group">
+    <label>Amplitude (A)</label>
+    <span class="value-display" id="amp-val">1.00</span>
+    <input type="range" id="amplitude" min="0.1" max="5" step="0.01" value="1">
+  </div>
+
+  <div class="control-group">
+    <label>Frequency (f)</label>
+    <span class="value-display" id="freq-val">0.50</span>
+    <input type="range" id="frequency" min="0.1" max="3" step="0.01" value="0.5">
+  </div>
+
+  <div class="control-group">
+    <label>Phase (φ)</label>
+    <span class="value-display" id="phase-val">0.00 π</span>
+    <input type="range" id="phase" min="0" max="2" step="0.01" value="0">
+  </div>
+
+  <div class="control-group">
+    <label>Animation</label>
+    <label class="toggle-group">
+      <input type="checkbox" id="animate"> Phase travel
+    </label>
+  </div>
+
+  <div class="control-group">
+    <center><button id="reset-btn">↺ Reset</button></center>
+  </div>
+</div>
+
+<canvas id="graph"></canvas>
+
+<div class="equation" id="equation-display"></div>
+
+<script>
+const canvas = document.getElementById('graph');
+const ctx = canvas.getContext('2d');
+
+// Controls
+const ampSlider = document.getElementById('amplitude');
+const freqSlider = document.getElementById('frequency');
+const phaseSlider = document.getElementById('phase');
+const animCheck = document.getElementById('animate');
+const resetBtn = document.getElementById('reset-btn');
+
+// Displays
+const ampVal = document.getElementById('amp-val');
+const freqVal = document.getElementById('freq-val');
+const phaseVal = document.getElementById('phase-val');
+const eqDisplay = document.getElementById('equation-display');
+
+let animId = null;
+let dynamicPhase = 0;
+const DEFAULTS = { amp: 1, freq: 0.5, phase: 0 };
+
+function resizeCanvas() {
+  const maxW = Math.min(window.innerWidth - 48, 960);
+  const w = maxW;
+  const h = Math.round(w * 0.55);
+  canvas.width = w * devicePixelRatio;
+  canvas.height = h * devicePixelRatio;
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+}
+
+function draw() {
+  const p1 = parseFloat(ampSlider.value);
+  const p2 = parseFloat(freqSlider.value);
+  const p3 = parseFloat(phaseSlider.value) + dynamicPhase;
+  const animating = animCheck.checked;
+
+  // Update displays
+  ampVal.textContent = p1.toFixed(2);
+  freqVal.textContent = p2.toFixed(2);
+
+  // Phase in multiples of pi
+  phaseVal.textContent = (p3 / Math.PI).toFixed(2) + ' π';
+
+  const W = canvas.width;
+  const H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const pad = { l: 70 * devicePixelRatio, r: 40 * devicePixelRatio, t: 30 * devicePixelRatio, b: 55 * devicePixelRatio };
+  const plotW = W - pad.l - pad.r;
+  const plotH = H - pad.t - pad.b;
+  const cx = pad.l + plotW / 2;   // x = 0 (center)
+  const cy = pad.t + plotH / 2;    // y = 0 (center)
+
+  // X range: about 5 periods to show at least ~8 full periods total
+  const xMax = Math.max(10, 4 * Math.PI / p2);
+  const xMin = -xMax;
+
+  const toCanvasX = (x) => cx + (x / xMax) * (plotW / 2);
+  const toCanvasY = (y) => cy - y * (plotH / 2);
+
+  // Grid
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 1;
+
+  // Vertical grid lines every pi/2
+  const piStep = Math.PI / 2;
+  const xTickStart = Math.ceil(xMin / piStep) * piStep;
+  for (let x = xTickStart; x <= xMax; x += piStep) {
+    const cxVal = toCanvasX(x);
+    ctx.beginPath();
+    ctx.moveTo(cxVal, pad.t);
+    ctx.lineTo(cxVal, H - pad.b);
+    ctx.stroke();
+  }
+
+  // Horizontal grid lines every 0.5
+  for (let y = -2; y <= 2; y += 0.5) {
+    const cyVal = toCanvasY(y);
+    ctx.beginPath();
+    ctx.moveTo(pad.l, cyVal);
+    ctx.lineTo(W - pad.r, cyVal);
+    ctx.stroke();
+  }
+
+  // Axes (bold)
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 1.5;
+
+  // X-axis
+  ctx.beginPath();
+  ctx.moveTo(pad.l, cy);
+  ctx.lineTo(W - pad.r, cy);
+  ctx.stroke();
+
+  // Y-axis
+  if (xMin < 0) {
+    ctx.beginPath();
+    ctx.moveTo(cx, pad.t);
+    ctx.lineTo(cx, H - pad.b);
+    ctx.stroke();
+  }
+
+  // Labels
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = `${12 * devicePixelRatio}px monospace`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+
+  for (let x = xTickStart; x <= xMax; x += piStep) {
+    const label = Math.abs(x) < 0.001 ? '0' : (Math.abs(x - Math.PI) < 0.01 ? 'π' :
+      (Math.abs(x + Math.PI) < 0.01 ? '-π' :
+      (x / Math.PI === 1 ? 'π' :
+      (x / Math.PI === -1 ? '-π' :
+      (Math.abs(x % Math.PI) < 0.01 ? x > 0 ? `${Math.round(x/Math.PI)}π` : `-${Math.round(-x/Math.PI)}π` :
+      (Math.abs(x % (Math.PI/2)) < 0.01 ? (x>0?`${Math.round(x/(Math.PI/2))}·π/2`:`-${Math.round(-x/(Math.PI/2))}·π/2`) : x.toFixed(2))))));
+    ctx.fillText(label, toCanvasX(x), cy + 6 * devicePixelRatio);
+  }
+
+  // Y labels
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  for (let y = -2; y <= 2; y += 0.5) {
+    if (Math.abs(y) < 0.01) continue;
+    ctx.fillText(y.toFixed(1), pad.l - 6 * devicePixelRatio, toCanvasY(y));
+  }
+
+  // Cosine curve with glow
+  const steps = Math.max(plotW * 2, 800);
+  ctx.lineWidth = 3 * devicePixelRatio;
+  ctx.strokeStyle = '#38bdf8';
+  ctx.shadowColor = 'rgba(56, 189, 248, 0.5)';
+
+  // Gradient stroke
+  const gradient = ctx.createLinearGradient(pad.l, 0, W - pad.r, 0);
+  gradient.addColorStop(0, '#818cf8');
+  gradient.addColorStop(0.25, '#38bdf8');
+  gradient.addColorStop(0.5, '#34d399');
+  gradient.addColorStop(0.75, '#38bdf8');
+  gradient.addColorStop(1, '#818cf8');
+
+  ctx.strokeStyle = gradient;
+  ctx.shadowColor = 'rgba(56, 189, 248, 0.4)';
+  ctx.shadowBlur = 8 * devicePixelRatio;
+
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i++) {
+    const x = xMin + (xMax - xMin) * (i / steps);
+    const yVal = p1 * Math.cos(2 * Math.PI * p2 * x + p3 * Math.PI);
+    const px = toCanvasX(x);
+    const py = toCanvasY(yVal);
+
+    // Clip at canvas edges
+    if (py < 0 || py > H) {
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(px, H - pad.b); // restart off-screen
+      continue;
+    }
+
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+
+  // Reset shadow for next draw
+  ctx.shadowBlur = 0;
+
+  // Peak markers (filled circles at local maxima/minima)
+  const peakThreshold = 1 / (2 * p2); // distance between peaks
+  const maxPeaks = 6;
+  let peaksDrawn = 0;
+  for (let k = Math.ceil(xMin / peakThreshold); k <= Math.floor(xMax / peakThreshold); k++) {
+    if (peaksDrawn >= maxPeaks) break;
+    const xPeak = k * peakThreshold - (p3 * Math.PI) / (2 * Math.PI * p2);
+    const yPeak = p1 * ((k % 2 === 0) ? 1 : -1);
+
+    if (xPeak >= xMin && xPeak <= xMax) {
+      const px = toCanvasX(xPeak);
+      const py = toCanvasY(yPeak);
+      ctx.beginPath();
+      ctx.arc(px, py, 4 * devicePixelRatio, 0, Math.PI * 2);
+      ctx.fillStyle = k % 2 === 0 ? '#34d399' : '#fb923c';
+      ctx.fill();
+
+      // Label amplitude at peak
+      if (p1 > 0.5) {
+        ctx.fillStyle = yPeak > 0 ? '#34d399' : '#fb923c';
+        ctx.font = `${Math.round(11 * devicePixelRatio)}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = yPeak > 0 ? 'bottom' : 'top';
+        ctx.fillText(yPeak.toFixed(1), px, py + (yPeak > 0 ? -8 : 8) * devicePixelRatio);
+      }
+
+      peaksDrawn++;
+    }
+  }
+
+  // Dynamic phase dot
+  const xDot = 0;
+  const yDot = p1 * Math.cos(p3 * Math.PI);
+  ctx.beginPath();
+  ctx.arc(toCanvasX(xDot), toCanvasY(yDot), 6 * devicePixelRatio, 0, Math.PI * 2);
+  ctx.fillStyle = '#fbbf24';
+  ctx.fill();
+  ctx.strokeStyle = '#0f172a';
+  ctx.lineWidth = 2 * devicePixelRatio;
+  ctx.stroke();
+
+  // Update equation display
+  const ampStr = p1 === 1 ? '' : p1.toFixed(2);
+  const phaseStr = Math.abs(p3) < 0.01 ? '0' : formatPhase(p3);
+  eqDisplay.textContent = `y = ${p1 === 1 ? '' : p1.toFixed(2)} · cos(${p2.toFixed(2)}θ + ${phaseStr})`;
+}
+
+function formatPhase(theta) {
+  // Format phase as multiples of PI
+theta = Math.round(theta * 100) / 100;
+  if (Math.abs(theta) < 0.01) return '0';
+
+  // Convert to fraction of PI
+  const piMult = theta;
+
+  // Check for nice fractions
+  const candidates = [
+    { n: -2, d: 1 }, { n: -3, d: 2 }, { n: -4, d: 3 }, { n: -5, d: 2 },
+    { n: -7, d: 3 }, { n: -8, d: 3 }, { n: -3, d: 1 }, { n: -5, d: 3 },
+    { n: -1, d: 1 }, { n: -2, d: 3 }, { n: -7, d: 4 }, { n: -5, d: 4 },
+    { n: -3, d: 4 }, { n: -1, d: 2 },
+    { n: 0, d: 1 }, { n: 1, d: 6 }, { n: 1, d: 4 }, { n: 1, d: 3 },
+    { n: 1, d: 2 }, { n: 2, d: 3 }, { n: 5, d: 6 }, { n: 1, d: 1 },
+    { n: 4, d: 3 }, { n: 5, d: 3 }, { n: 7, d: 4 }, { n: 3, d: 2 },
+    { n: 8, d: 3 }, { n: 5, d: 2 }, { n: 11, d: 6 }, { n: 2, d: 1 }
+  ];
+
+  for (const c of candidates) {
+    if (Math.abs(piMult - c.n / c.d) < 0.03) {
+      const sign = c.n >= 0 ? '+' : '-';
+      const absNum = Math.abs(c.n);
+      if (c.d === 1 && absNum === 1) return `${c.n > 0 ? '' : '−'}π`;
+      if (c.d === 1) return `${c.n > 0 ? c.n : '−' + absNum}`;
+      const numStr = absNum === 1 ? '' : absNum;
+      return `${sign}${numStr}·π/${c.d}`;
+    }
+  }
+
+  // Fallback: decimal of PI
+  return (theta / Math.PI).toFixed(2) + 'π';
+}
+
+function animate() {
+  dynamicPhase += 0.015;
+  draw();
+  animId = requestAnimationFrame(animate);
+}
+
+// Event listeners
+[ampSlider, freqSlider, phaseSlider].forEach(el => {
+  el.addEventListener('input', () => {
+    if (animCheck.checked) return; // Animate will handle it
+    draw();
+  });
+});
+
+animCheck.addEventListener('change', () => {
+  dynamicPhase = parseFloat(phaseSlider.value);
+  if (animCheck.checked) {
+    phaseSlider.disabled = true;
+    animate();
+  } else {
+    phaseSlider.disabled = false;
+    dynamicPhase = parseFloat(phaseSlider.value);
+    draw();
+  }
+});
+
+resetBtn.addEventListener('click', () => {
+  ampSlider.value = DEFAULTS.amp;
+  freqSlider.value = DEFAULTS.freq;
+  phaseSlider.value = DEFAULTS.phase;
+  if (animCheck.checked) animCheck.checked = false;
+  dynamicPhase = DEFAULTS.phase;
+  draw();
+});
+
+window.addEventListener('resize', () => { resizeCanvas(); draw(); });
+
+// Init
+resizeCanvas();
+draw();
+</script>
+</body>
+</html>
