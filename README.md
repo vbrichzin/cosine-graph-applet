@@ -20,7 +20,7 @@ Just open `index.html` in any modern browser. No dependencies, no build step. Th
 |---------------|--------|------------------------------|
 | Amplitude     | 0.1–5  | Maximum value of the wave    |
 | Frequency     | 0.1–3  | Number of cycles per period  |
-| Phase         | 0–2π   | Horizontal shift             |
+| Phase         | 0-2π   | Horizontal shift             |
 
 ## Equation
 
